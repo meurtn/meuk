@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Meuk">
+<meta name="theme-color" content="#f4f5f9" id="themeColor">
+<title>Meuk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="wordmark">meuk</div>
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">Verbinden...</div>
+</div>
+
+
+<!-- SETUP: CLOUDINARY -->
+<div id="setupCloudinary" class="setup-screen hidden">
+  <div class="wordmark setup-wordmark">meuk</div>
+  <div class="setup-tagline">Cloudinary instellen voor foto-opslag</div>
+  <div class="setup-card">
+    <div class="setup-card-title">Cloudinary verbinden</div>
+    <div class="setup-steps">
+      <div class="setup-step"><span class="step-num">1</span><span>Maak een gratis account op <a href="https://cloudinary.com" target="_blank">cloudinary.com</a>.</span></div>
+      <div class="setup-step"><span class="step-num">2</span><span>Ga naar Settings &rarr; Upload &rarr; Upload presets &rarr; Add upload preset. Zet op <strong>Unsigned</strong>.</span></div>
+      <div class="setup-step"><span class="step-num">3</span><span>Kopieer je Cloud Name en de preset-naam hieronder.</span></div>
+    </div>
+    <input class="setup-input" id="cl_cloudName" placeholder="Cloud Name (bijv. mijn-cloud)">
+    <input class="setup-input" id="cl_uploadPreset" placeholder="Upload preset naam">
+    <button class="setup-btn" onclick="saveCloudinaryConfig()">Opslaan &amp; starten &rarr;</button>
+    <button class="setup-btn btn-secondary" onclick="skipCloudinary()">Overslaan (later instellen)</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+
+  <!-- VIEW: LOCATIONS -->
+  <div class="view active" id="view-locations">
+    <div class="app-header" id="locHeader">
+      <div class="header-top">
+        <div class="header-left">
+          <button class="back-btn hidden" id="backBtn" onclick="navigateUp()">&#8592;</button>
+          <div id="breadcrumb"><span class="wordmark small">meuk</span></div>
+        </div>
+        <div class="header-actions">
+          <div class="sync-badge hidden" id="syncBadge">
+            <span class="sync-dot yellow" id="syncDot"></span>
+            <span id="syncText">Verbinden...</span>
+          </div>
+          <button class="icon-btn" id="darkBtn" onclick="toggleDark()" title="Donker/licht">&#9680;</button>
+        </div>
+      </div>
+    </div>
+    <div class="view-body" id="locBody"></div>
+  </div>
+
+  <!-- VIEW: SEARCH -->
+  <div class="view" id="view-search">
+    <div class="app-header">
+      <div class="header-top">
+        <div class="page-title">Zoeken</div>
+      </div>
+      <div class="search-bar">
+        <span class="search-icon">&#9906;</span>
+        <input type="text" id="searchInput" placeholder="Zoek op naam of omschrijving..."
+               oninput="onSearch()" autocomplete="off" autocorrect="off"
+               autocapitalize="off" spellcheck="false">
+        <button class="search-clear hidden" id="searchClear" onclick="clearSearch()">&#10005;</button>
+      </div>
+    </div>
+    <div class="view-body" id="searchBody">
+      <div class="empty-state">
+        <div class="empty-title">Typ een zoekterm</div>
+        <div class="empty-sub">Zoek op naam of omschrijving</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: SETTINGS -->
+  <div class="view" id="view-settings">
+    <div class="app-header">
+      <div class="header-top"><div class="page-title">Instellingen</div></div>
+    </div>
+    <div class="view-body" id="settingsBody"></div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" id="nav-locations" onclick="switchView('locations',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+      <span class="nav-label">Locaties</span>
+    </div>
+    <button class="fab" onclick="openAddItem()" title="Item toevoegen">+</button>
+    <div class="nav-item" id="nav-search" onclick="switchView('search',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <span class="nav-label">Zoeken</span>
+    </div>
+    <div class="nav-item" id="nav-settings" onclick="switchView('settings',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      <span class="nav-label">Instellingen</span>
+    </div>
+  </nav>
+</div>
+
+<!-- OVERLAY -->
+<div class="overlay" id="overlay" onclick="closeAllSheets()"></div>
+<div class="toast" id="toast"></div>
+
+<!-- SHEET: ADD/EDIT ITEM -->
+<div class="sheet sheet-float" id="sheetItem">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeAllSheets()">&#10005;</button>
+  <div class="sheet-header">
+    <div class="sheet-title" id="sheetItemTitle">Item toevoegen</div>
+  </div>
+  <div class="sheet-body">
+    <div class="form-group">
+      <label class="form-label">Naam <span class="required">*</span></label>
+      <input class="form-input" id="itemNameInput" placeholder="bijv. Boormachine">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Omschrijving</label>
+      <textarea class="form-textarea" id="itemDescInput" placeholder="Merk, model, bijzonderheden..."></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Locatie <span class="required">*</span></label>
+      <div class="location-picker-btn" id="itemLocBtn" onclick="openLocationPicker('item')">
+        <span id="itemLocLabel">Kies een locatie...</span>
+        <span class="chevron">&#8250;</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Foto's <span class="form-label-hint">(max. 3)</span></label>
+      <div class="photo-list" id="photoList"></div>
+      <div class="photo-add-row" id="photoAddRow">
+        <button class="photo-btn" onclick="triggerCamera()">Camera</button>
+        <button class="photo-btn" onclick="triggerGallery()">Galerij</button>
+      </div>
+      <input type="file" id="photoCameraInput" accept="image/*" capture="environment" onchange="handlePhotoFile(event)" style="display:none">
+      <input type="file" id="photoGalleryInput" accept="image/*" onchange="handlePhotoFile(event)" style="display:none">
+    </div>
+    <button class="btn btn-primary" onclick="saveItem()">Opslaan</button>
+    <div style="height:6px"></div>
+  </div>
+</div>
+
+<!-- SHEET: ITEM DETAIL -->
+<div class="sheet sheet-float" id="sheetItemDetail">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeAllSheets()">&#10005;</button>
+  <div class="sheet-body" id="itemDetailBody"></div>
+</div>
+
+<!-- SHEET: LOCATION PICKER -->
+<div class="sheet sheet-float" id="sheetLocPicker">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeLocPicker()">&#10005;</button>
+  <div class="sheet-header">
+    <div class="sheet-title">Kies locatie</div>
+    <div class="breadcrumb-small" id="locPickerBc"></div>
+  </div>
+  <div class="sheet-body" id="locPickerBody"></div>
+</div>
+
+<!-- SHEET: ADD/EDIT LOCATION -->
+<div class="sheet sheet-float" id="sheetLocation">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeSheet('sheetLocation')">&#10005;</button>
+  <div class="sheet-header">
+    <div class="sheet-title" id="sheetLocTitle">Locatie toevoegen</div>
+  </div>
+  <div class="sheet-body">
+    <div class="form-group">
+      <label class="form-label">Naam <span class="required">*</span></label>
+      <input class="form-input" id="locNameInput" placeholder="bijv. Woonkamer">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Omschrijving</label>
+      <textarea class="form-textarea" id="locDescInput" placeholder="Optioneel..." style="min-height:52px"></textarea>
+    </div>
+    <button class="btn btn-primary" onclick="saveLocation()">Opslaan</button>
+    <button class="btn btn-danger" id="deleteLocBtn" style="display:none" onclick="deleteLocation()">Locatie verwijderen</button>
+    <div style="height:6px"></div>
+  </div>
+</div>
+
+<!-- SHEET: PHOTO GALLERY -->
+<div class="sheet" id="sheetGallery">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeAllSheets()">&#10005;</button>
+  <div class="sheet-header">
+    <div class="sheet-title" id="galleryTitle">Foto-overzicht</div>
+    <label class="toggle-row" style="margin-top:8px">
+      <input type="checkbox" id="galleryDeep" onchange="refreshGallery()">
+      <span>Inclusief sublagen</span>
+    </label>
+  </div>
+  <div class="sheet-body" id="galleryBody"></div>
+</div>
+
+<!-- SHEET: MOVE ITEM -->
+<div class="sheet sheet-float" id="sheetMove">
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" onclick="closeSheet('sheetMove')">&#10005;</button>
+  <div class="sheet-header">
+    <div class="sheet-title">Item verplaatsen</div>
+    <div class="breadcrumb-small" id="moveBc"></div>
+  </div>
+  <div class="sheet-body" id="moveBody"></div>
+</div>
+
+<!-- CROP MODAL -->
+<div id="cropModal">
+  <div class="crop-card">
+    <div class="crop-header">
+      <div class="crop-title">Foto bewerken</div>
+      <div class="crop-tools">
+        <button class="crop-tool-btn" onclick="rotateCrop(-90)">&#8634; Links</button>
+        <button class="crop-tool-btn" onclick="rotateCrop(90)">&#8635; Rechts</button>
+      </div>
+    </div>
+    <div class="crop-viewport" id="cropViewport">
+      <img id="cropImg" draggable="false" alt="">
+    </div>
+    <div class="crop-hint">Sleep om bij te stellen &middot; Knijp om te zoomen</div>
+    <div class="crop-btns">
+      <button class="btn btn-ghost" onclick="cancelCrop()">Annuleren</button>
+      <button class="btn btn-primary" onclick="confirmCrop()">Gebruiken</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox" onclick="closeLightbox()">
+  <button id="lightboxClose" onclick="closeLightbox()">&#10005;</button>
+  <img id="lightboxImg" src="" alt="">
+</div>
+
+<!-- CONFIRM DIALOG -->
+<div id="confirmDialog">
+  <div class="confirm-card">
+    <div class="confirm-msg" id="confirmMsg"></div>
+    <div class="confirm-btns">
+      <button class="btn btn-ghost" onclick="confirmCancel()">Annuleren</button>
+      <button class="btn" id="confirmOkBtn" onclick="confirmOk()">Verwijderen</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
