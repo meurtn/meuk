@@ -283,6 +283,11 @@ textarea, input { font-family: inherit; }
 .loc-tree-btn:active { background: var(--accent-bg); color: var(--accent); }
 .loc-tree-btn.danger:active { background: var(--red-bg); color: var(--red); }
 .loc-tree-btn + .loc-tree-btn { border-left: 1px solid var(--border); }
+.loc-tree-order-btns { display: flex; flex-direction: column; border-right: 1px solid var(--border); flex-shrink: 0; }
+.loc-tree-order-btn { width: 24px; flex: 1; background: none; border: none; color: var(--text3); font-size: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all .14s; padding: 0; }
+.loc-tree-order-btn:not([disabled]):active { background: var(--accent-bg); color: var(--accent); }
+.loc-tree-order-btn[disabled] { opacity: .2; cursor: default; }
+.loc-tree-order-btns + .loc-tree-body { padding-left: 8px; }
 
 /* PHOTO GALLERY */
 .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }

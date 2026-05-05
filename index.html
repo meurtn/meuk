@@ -52,10 +52,6 @@
           <div id="breadcrumb"><span class="wordmark small">meuk</span></div>
         </div>
         <div class="header-actions">
-          <div class="sync-badge hidden" id="syncBadge">
-            <span class="sync-dot yellow" id="syncDot"></span>
-            <span id="syncText">Verbinden...</span>
-          </div>
           <button class="icon-btn" id="darkBtn" onclick="toggleDark()" title="Donker/licht">&#9680;</button>
         </div>
       </div>
@@ -97,7 +93,7 @@
   <nav class="bottom-nav">
     <div class="nav-item active" id="nav-locations" onclick="switchView('locations',this)">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-      <span class="nav-label">Locaties</span>
+      <span class="nav-label">Items</span>
     </div>
     <button class="fab" onclick="openAddItem()" title="Item toevoegen">+</button>
     <div class="nav-item" id="nav-search" onclick="switchView('search',this)">
@@ -186,6 +182,23 @@
     <div class="form-group">
       <label class="form-label">Omschrijving</label>
       <textarea class="form-textarea" id="locDescInput" placeholder="Optioneel..." style="min-height:52px"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Parent locatie</label>
+      <div class="location-picker-btn" id="locParentBtn" onclick="openLocParentPicker()">
+        <span id="locParentLabel">Geen (hoofdlocatie)</span>
+        <span class="chevron">&#8250;</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Foto</label>
+      <div class="photo-list" id="locPhotoList"></div>
+      <div class="photo-add-row" id="locPhotoAddRow">
+        <button class="photo-btn" onclick="triggerLocCamera()">Camera</button>
+        <button class="photo-btn" onclick="triggerLocGallery()">Galerij</button>
+      </div>
+      <input type="file" id="locPhotoCameraInput" accept="image/*" capture="environment" onchange="handleLocPhotoFile(event)" style="display:none">
+      <input type="file" id="locPhotoGalleryInput" accept="image/*" onchange="handleLocPhotoFile(event)" style="display:none">
     </div>
     <button class="btn btn-primary" onclick="saveLocation()">Opslaan</button>
     <button class="btn btn-danger" id="deleteLocBtn" style="display:none" onclick="deleteLocation()">Locatie verwijderen</button>

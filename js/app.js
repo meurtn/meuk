@@ -23,7 +23,6 @@ const MAX_IMG_PX = 1920;
 // ── STATE ──────────────────────────────────────────────
 let db = null;
 let DB = { locations: [], items: [], auth: { allowedEmails: [] } };
-let _syncColor = 'yellow', _syncLabel = 'Verbinden...';
 let currentLocId = null;      // null = root
 let editingItemId = null;
 let editingLocId = null;
@@ -32,8 +31,11 @@ let detailItemId = null;
 let _selectedItemLocId = null;
 let _pendingPhotos = [];       // { dataUrl, url, publicId }
 let _photoUploadIdx = -1;      // which slot is being cropped/replaced
-let _locPickerContext = null;  // 'item' | 'move'
+let _locPhotoData = null;      // pending location photo { dataUrl, url, publicId }
+let _cropTarget = 'item';      // 'item' | 'location'
+let _locPickerContext = null;  // 'item' | 'move' | 'loc-parent'
 let _locPickerCurId = null;
+let _locPickerExcludeIds = []; // IDs to hide in picker (self + descendants when reparenting)
 let _moveItemId = null;
 let _galleryLocId = null;
 let _confirmCb = null;
@@ -183,12 +185,6 @@ function renderLocationsView() {
     html += children.map(locCard).join('');
   }
 
-  // Add sub-location button
-  html += `<div class="add-sub-row" onclick="openAddLocation('${currentLocId || ''}')">
-    <span style="font-size:15px;font-weight:700">+</span>
-    <span>${currentLocId ? 'Sublocatie toevoegen' : 'Locatie toevoegen'}</span>
-  </div>`;
-
   // Items at this level
   if (items.length) {
     html += `<div class="section-title" style="margin-top:10px">Items (${items.length})</div>`;
@@ -279,13 +275,14 @@ window.openLocInfo = function(locId) {
   const path = getLocationPathStr(locId);
   const items = DB.items.filter(i => i.locationId === locId);
   const photoCnt = items.filter(i => i.photos && i.photos.length).length;
+  const locPhoto = loc.photo ? `<div class="detail-photos" style="margin-bottom:10px"><div class="detail-photo" onclick="openLightbox('${loc.photo.replace(/'/g,"\\'")}')"><img src="${loc.photo}" loading="lazy" alt="${esc(loc.name)}"></div></div>` : '';
   const html = `
     <div style="padding-bottom:4px">
+      ${locPhoto}
       <div class="detail-title">${esc(loc.name)}</div>
       <div class="detail-loc-path">${esc(path)}</div>
       ${loc.description ? `<div class="detail-desc">${esc(loc.description)}</div>` : ''}
       <div class="detail-actions">
-        <button class="btn btn-ghost" onclick="closeAllSheets();openEditLocation('${locId}')">Wijzigen</button>
         <button class="btn btn-primary" onclick="closeAllSheets();openAddItemAt('${locId}')">Item toevoegen</button>
       </div>
       ${photoCnt > 0 ? `<button class="gallery-btn" onclick="closeAllSheets();openGallery('${locId}')">Foto-overzicht (${photoCnt})</button>` : ''}
@@ -433,7 +430,11 @@ window.openLocationPicker = function(context) {
 function renderLocPicker() {
   const parentId = _locPickerCurId;
   const path = getLocationPath(parentId);
-  const children = getChildren(parentId);
+  const isLocParent = _locPickerContext === 'loc-parent';
+  const allChildren = getChildren(parentId);
+  const children = isLocParent
+    ? allChildren.filter(l => !_locPickerExcludeIds.includes(l.id))
+    : allChildren;
 
   // Breadcrumb
   const bcEl = document.getElementById('locPickerBc');
@@ -441,22 +442,32 @@ function renderLocPicker() {
     bcEl.innerHTML = `<span class="bc-s-item" onclick="drillLocPicker(null)">meuk</span>` +
       path.map((p, i) => `<span class="bc-s-sep">›</span><span class="bc-s-item" onclick="drillLocPicker(${i < path.length-1 ? `'${p.id}'` : 'null'})">${esc(p.name)}</span>`).join('');
   } else {
-    bcEl.innerHTML = '<span style="color:var(--text3)">Root</span>';
+    bcEl.innerHTML = '';
   }
 
   let html = '';
-  // "Select current" button when drilled in
-  if (parentId) {
-    const cur = DB.locations.find(l => l.id === parentId);
-    html += `<button class="loc-pick-current-btn" onclick="selectLocPickerLoc('${parentId}')">Kies: ${esc(cur?.name || '?')}</button>`;
+
+  // "Geen parent" option at root for loc-parent context
+  if (isLocParent && !parentId) {
+    html += `<button class="loc-pick-current-btn" onclick="selectLocPickerLoc(null)">Geen parent (hoofdlocatie)</button>`;
   }
 
-  if (!children.length && !parentId) {
+  // "Select current" button when drilled in
+  if (parentId && !_locPickerExcludeIds.includes(parentId)) {
+    const cur = DB.locations.find(l => l.id === parentId);
+    const label = isLocParent ? `Maak sublocatie van: ${esc(cur?.name || '?')}` : `Kies: ${esc(cur?.name || '?')}`;
+    html += `<button class="loc-pick-current-btn" onclick="selectLocPickerLoc('${parentId}')">${label}</button>`;
+  }
+
+  if (!children.length && !parentId && !isLocParent) {
     html += `<div class="empty-state"><div class="empty-title">Geen locaties</div><div class="empty-sub">Voeg eerst locaties toe via Instellingen</div></div>`;
   }
 
   html += children.map(loc => {
-    const hasChildren = getChildren(loc.id).length > 0;
+    const visibleChildren = isLocParent
+      ? getChildren(loc.id).filter(l => !_locPickerExcludeIds.includes(l.id))
+      : getChildren(loc.id);
+    const hasChildren = visibleChildren.length > 0;
     return `<div class="loc-pick-row">
       <div class="loc-pick-select" onclick="selectLocPickerLoc('${loc.id}')">
         <div class="loc-pick-name">${esc(loc.name)}</div>
@@ -481,6 +492,10 @@ window.selectLocPickerLoc = function(locId) {
     closeLocPicker();
   } else if (_locPickerContext === 'move') {
     doMoveItem(locId);
+  } else if (_locPickerContext === 'loc-parent') {
+    editingLocParentId = locId;
+    renderLocParentLabel();
+    closeLocPicker();
   }
 };
 
@@ -568,14 +583,14 @@ window.handlePhotoFile = async function(e) {
   if (!file) return;
   if (_pendingPhotos.length >= MAX_PHOTOS) { showToast(`Max. ${MAX_PHOTOS} foto's`); return; }
   e.target.value = '';
-
-  // Read + resize
-  const dataUrl = await readAndResize(file);
+  _cropTarget = 'item';
   _photoUploadIdx = -1; // new photo
+  const dataUrl = await readAndResize(file);
   openCropModal(dataUrl);
 };
 
 window.editPhotoAt = function(idx) {
+  _cropTarget = 'item';
   _photoUploadIdx = idx;
   const p = _pendingPhotos[idx];
   openCropModal(p.dataUrl || p.url || '');
@@ -792,12 +807,17 @@ window.confirmCrop = async function() {
   }
 
   const photo = { dataUrl, url, publicId };
-  if (_photoUploadIdx >= 0 && _photoUploadIdx < _pendingPhotos.length) {
-    _pendingPhotos[_photoUploadIdx] = photo;
+  if (_cropTarget === 'location') {
+    _locPhotoData = photo;
+    renderLocPhotoPreview();
   } else {
-    _pendingPhotos.push(photo);
+    if (_photoUploadIdx >= 0 && _photoUploadIdx < _pendingPhotos.length) {
+      _pendingPhotos[_photoUploadIdx] = photo;
+    } else {
+      _pendingPhotos.push(photo);
+    }
+    renderPhotoList();
   }
-  renderPhotoList();
 };
 
 async function getCroppedDataUrl() {
@@ -894,10 +914,13 @@ window.refreshGallery = function() {
 window.openAddLocation = function(parentId) {
   editingLocId = null;
   editingLocParentId = parentId || null;
+  _locPhotoData = null;
   document.getElementById('sheetLocTitle').textContent = parentId ? 'Sublocatie toevoegen' : 'Locatie toevoegen';
   document.getElementById('locNameInput').value = '';
   document.getElementById('locDescInput').value = '';
   document.getElementById('deleteLocBtn').style.display = 'none';
+  renderLocParentLabel();
+  renderLocPhotoPreview();
   openSheet('sheetLocation');
 };
 
@@ -906,18 +929,105 @@ window.openEditLocation = function(locId) {
   if (!loc) return;
   editingLocId = locId;
   editingLocParentId = loc.parentId || null;
+  _locPhotoData = loc.photo ? { url: loc.photo, publicId: loc.photoPublicId || '', dataUrl: loc.photo } : null;
   document.getElementById('sheetLocTitle').textContent = 'Locatie wijzigen';
   document.getElementById('locNameInput').value = loc.name;
   document.getElementById('locDescInput').value = loc.description || '';
   document.getElementById('deleteLocBtn').style.display = 'block';
+  renderLocParentLabel();
+  renderLocPhotoPreview();
   openSheet('sheetLocation');
 };
-window.openEditLocation = window.openEditLocation; // accessible globally
+
+function renderLocParentLabel() {
+  const el = document.getElementById('locParentLabel');
+  if (!el) return;
+  if (editingLocParentId) {
+    const p = DB.locations.find(l => l.id === editingLocParentId);
+    el.textContent = p ? getLocationPathStr(editingLocParentId) : 'Geen (hoofdlocatie)';
+    el.classList.add('filled');
+  } else {
+    el.textContent = 'Geen (hoofdlocatie)';
+    el.classList.remove('filled');
+  }
+}
+
+window.openLocParentPicker = function() {
+  _locPickerContext = 'loc-parent';
+  _locPickerCurId = null;
+  // Exclude self and all descendants to prevent circular references
+  _locPickerExcludeIds = editingLocId ? getAllDescendantIds(editingLocId) : [];
+  renderLocPicker();
+  openSheet('sheetLocPicker');
+};
+
+function renderLocPhotoPreview() {
+  const list = document.getElementById('locPhotoList');
+  const addRow = document.getElementById('locPhotoAddRow');
+  if (!list) return;
+  if (_locPhotoData) {
+    const src = _locPhotoData.dataUrl || _locPhotoData.url || '';
+    list.innerHTML = `<div class="photo-thumb">
+      <img src="${src}" onclick="openLightbox('${src.replace(/'/g, "\\'")}')">
+      <div class="photo-thumb-actions">
+        <button class="photo-thumb-btn" onclick="editLocPhoto()" title="Bewerken">&#9998;</button>
+        <button class="photo-thumb-btn" onclick="removeLocPhoto()" title="Verwijderen">&#10005;</button>
+      </div>
+    </div>`;
+    addRow.style.display = 'none';
+  } else {
+    list.innerHTML = '';
+    addRow.style.display = 'flex';
+  }
+}
+
+window.triggerLocCamera = function() {
+  _cropTarget = 'location';
+  document.getElementById('locPhotoCameraInput').value = '';
+  document.getElementById('locPhotoCameraInput').click();
+};
+window.triggerLocGallery = function() {
+  _cropTarget = 'location';
+  document.getElementById('locPhotoGalleryInput').value = '';
+  document.getElementById('locPhotoGalleryInput').click();
+};
+window.handleLocPhotoFile = async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+  _cropTarget = 'location';
+  const dataUrl = await readAndResize(file);
+  openCropModal(dataUrl);
+};
+window.editLocPhoto = function() {
+  if (!_locPhotoData) return;
+  _cropTarget = 'location';
+  openCropModal(_locPhotoData.dataUrl || _locPhotoData.url || '');
+};
+window.removeLocPhoto = function() {
+  _locPhotoData = null;
+  renderLocPhotoPreview();
+};
 
 window.saveLocation = async function() {
   const name = document.getElementById('locNameInput').value.trim();
   if (!name) { showToast('Voer een naam in'); return; }
-  const data = { name, description: document.getElementById('locDescInput').value.trim(), parentId: editingLocParentId || null };
+
+  // Handle photo
+  let photo = '', photoPublicId = '';
+  if (_locPhotoData) {
+    photo = _locPhotoData.url || _locPhotoData.dataUrl || '';
+    photoPublicId = _locPhotoData.publicId || '';
+  }
+
+  const data = {
+    name,
+    description: document.getElementById('locDescInput').value.trim(),
+    parentId: editingLocParentId || null,
+    photo,
+    photoPublicId,
+  };
+
   try {
     if (editingLocId) {
       await setDoc(doc(db, 'locations', editingLocId), data, { merge: true });
@@ -929,6 +1039,22 @@ window.saveLocation = async function() {
       showToast('Locatie toegevoegd');
     }
     closeSheet('sheetLocation');
+  } catch(e) { showToast('Fout: ' + e.message); }
+};
+
+window.moveLocOrder = async function(locId, dir) {
+  const loc = DB.locations.find(l => l.id === locId);
+  if (!loc) return;
+  const siblings = getChildren(loc.parentId || null);
+  const idx = siblings.findIndex(s => s.id === locId);
+  const swapIdx = idx + dir;
+  if (swapIdx < 0 || swapIdx >= siblings.length) return;
+  const a = siblings[idx], b = siblings[swapIdx];
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'locations', a.id), { order: b.order ?? swapIdx });
+    batch.update(doc(db, 'locations', b.id), { order: a.order ?? idx });
+    await batch.commit();
   } catch(e) { showToast('Fout: ' + e.message); }
 };
 
@@ -1015,19 +1141,26 @@ function renderSettings() {
 
   // Location tree
   function treeItem(loc, depth) {
-    const pad = depth * 14;
+    const siblings = getChildren(loc.parentId || null);
+    const idx = siblings.findIndex(s => s.id === loc.id);
+    const isFirst = idx === 0, isLast = idx === siblings.length - 1;
+    const pad = depth * 12;
     const childCount = getChildren(loc.id).length;
     const itemCount = countItems(loc.id);
     const meta = [childCount ? `${childCount} sub` : '', itemCount ? `${itemCount} items` : ''].filter(Boolean).join(' · ') || 'Leeg';
     return `
       <div class="loc-tree-item">
         <div class="loc-tree-indent" style="width:${pad}px;flex-shrink:0"></div>
+        <div class="loc-tree-order-btns">
+          <button class="loc-tree-order-btn" onclick="moveLocOrder('${loc.id}',-1)" ${isFirst ? 'disabled' : ''}>&#9650;</button>
+          <button class="loc-tree-order-btn" onclick="moveLocOrder('${loc.id}',1)" ${isLast ? 'disabled' : ''}>&#9660;</button>
+        </div>
         <div class="loc-tree-body">
           <div class="loc-tree-name">${esc(loc.name)}</div>
           <div class="loc-tree-meta">${meta}</div>
         </div>
         <div class="loc-tree-actions">
-          <button class="loc-tree-btn" onclick="openAddLocation('${loc.id}')" title="Sublocatie">+</button>
+          <button class="loc-tree-btn" onclick="openAddLocation('${loc.id}')" title="Sublocatie toevoegen">+</button>
           <button class="loc-tree-btn" onclick="openEditLocation('${loc.id}')" title="Wijzigen">&#9998;</button>
           <button class="loc-tree-btn danger" onclick="deleteLocationDirect('${loc.id}')" title="Verwijderen">&#10005;</button>
         </div>
@@ -1203,13 +1336,7 @@ window.showToast = function(msg) {
   t._timer = setTimeout(() => t.classList.remove('show'), 2800);
 };
 
-function setSyncStatus(c, t) {
-  _syncColor = c; _syncLabel = t;
-  const badge = document.getElementById('syncBadge');
-  const dot = document.getElementById('syncDot');
-  const txt = document.getElementById('syncText');
-  if (badge) { badge.classList.remove('hidden'); dot.className = 'sync-dot ' + c; txt.textContent = t; }
-}
+function setSyncStatus(c, t) { /* status tracked internally, badge removed from UI */ }
 
 function setLoadTxt(t) { const el = document.getElementById('loadingText'); if (el) el.textContent = t; }
 
